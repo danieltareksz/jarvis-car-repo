@@ -10,6 +10,11 @@
  *   1 = UART hello + servo centred at 1500 us and held (fit the horn now)
  *   2 = servo sweep between SERVO_MIN_US and SERVO_MAX_US (wheels off the ground)
  *   3 = drive motor FORWARD / STOP / BACKWARD / STOP at 50 % (wheels off the ground)
+ *   4 = HC-SR04: print the distance and the obstacle flag every 60 ms for ~15 s
+ *   5 = nRF24L01: init as receiver, print the registers, then print every
+ *       packet received for ~30 s
+ * Steps 1-3 run in Bringup_RobotActuators(), steps 4-5 in Bringup_RobotSensors();
+ * main.c can call both, each one does nothing for the other's steps.
  */
 #ifndef ROBOT_BRINGUP_H
 #define ROBOT_BRINGUP_H
@@ -23,6 +28,15 @@
 #if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_UART_MODULE_ENABLED)
 /** Run the bench test selected by BRINGUP_STEP, printing progress on huart. */
 void Bringup_RobotActuators(UART_HandleTypeDef *huart);
+#endif
+
+#if defined(HAL_TIM_MODULE_ENABLED) && defined(HAL_UART_MODULE_ENABLED) && defined(HAL_SPI_MODULE_ENABLED)
+/**
+ * Steps 4-5. Step 4 needs HCSR04_Init(&htim2, TIM_CHANNEL_1) first and a
+ * HAL_TIM_IC_CaptureCallback() that calls HCSR04_OnCapture(htim).
+ * Step 5 calls NRF24_Init(hspi, NRF24_ROLE_RX) itself.
+ */
+void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi);
 #endif
 
 #endif /* ROBOT_BRINGUP_H */

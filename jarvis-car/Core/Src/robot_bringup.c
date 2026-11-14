@@ -20,7 +20,11 @@ static void say(const char *text)
     (void)HAL_UART_Transmit(s_huart, (uint8_t *)text, (uint16_t)strlen(text), 100U);
 }
 
-#if BRINGUP_STEP != 3            /* step 3 does not print servo pulses */
+#if (BRINGUP_STEP < 1) || (BRINGUP_STEP > 5)
+#error "BRINGUP_STEP must be 1 to 5"
+#endif
+
+#if (BRINGUP_STEP == 1) || (BRINGUP_STEP == 2)   /* only the servo steps print pulses */
 static void say_pulse(uint16_t us)
 {
     char buf[40];
@@ -32,8 +36,12 @@ static void say_pulse(uint16_t us)
 void Bringup_RobotActuators(UART_HandleTypeDef *huart)
 {
     s_huart = huart;
-    say("\r\nJarvis Car bring-up\r\n");
     Actuators_SafeState();
+#if BRINGUP_STEP >= 4
+    return;                      /* sensor steps: see Bringup_RobotSensors() */
+#else
+    say("\r\nJarvis Car bring-up\r\n");
+#endif
 
 #if BRINGUP_STEP == 1
     say("Step 1: servo centred at 1500 us. Fit the horn straight now.\r\n");
@@ -71,12 +79,113 @@ void Bringup_RobotActuators(UART_HandleTypeDef *huart)
     say("STOP\r\n");     Motor_Stop();
     say("If FORWARD went backwards, swap OUT1 and OUT2 on the L298N.\r\n");
 
-#else
-#error "BRINGUP_STEP must be 1, 2 or 3"
 #endif
 
+#if BRINGUP_STEP <= 3
     Actuators_SafeState();
     say("Bring-up step finished: drive stopped, servo centred.\r\n");
+#endif
 }
+
+/* ---- Steps 4-5: HC-SR04 and nRF24L01 -------------------------------------- */
+#if defined(HAL_SPI_MODULE_ENABLED)
+
+#include "hcsr04.h"
+#include "nrf24.h"
+#include "packet_logic.h"
+#include "drive_logic.h"
+
+#if BRINGUP_STEP == 5
+static void say_reg(const char *name, uint8_t reg)
+{
+    char buf[48];
+    uint8_t v = 0U;
+    NRF24_Status_t st = NRF24_ReadReg(reg, &v);
+    (void)snprintf(buf, sizeof(buf), "  %-11s 0x%02X = 0x%02X%s\r\n", name, (unsigned)reg,
+                   (unsigned)v, (st == NRF24_OK) ? "" : "  (SPI error)");
+    say(buf);
+}
+#endif
+
+void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi)
+{
+    char buf[64];
+    s_huart = huart;
+    Actuators_SafeState();                       /* nothing moves during these steps */
+
+#if BRINGUP_STEP == 4
+    (void)hspi;
+    bool obstacle = false;
+    say("\r\nStep 4: HC-SR04 distance every 60 ms for 15 s.\r\n");
+    for (uint32_t i = 0U; i < 250U; i++) {
+        HCSR04_Trigger();
+        HAL_Delay(DISTANCE_ECHO_WAIT_MS);
+        uint32_t width_us = 0U;
+        bool ready = HCSR04_GetEchoWidthUS(&width_us);
+        uint32_t cm = HCSR04_ReadDistanceCm();
+        obstacle = Drive_ObstacleUpdate(obstacle, cm);
+        if (cm == ECHO_DISTANCE_CLEAR) {
+            (void)snprintf(buf, sizeof(buf), "%s  clear       OBSTACLE=%u\r\n",
+                           ready ? "echo>=38ms" : "no echo   ", (unsigned)obstacle);
+        } else {
+            (void)snprintf(buf, sizeof(buf), "width=%5lu us  %3lu cm  OBSTACLE=%u\r\n",
+                           (unsigned long)width_us, (unsigned long)cm, (unsigned)obstacle);
+        }
+        say(buf);
+        HAL_Delay(DISTANCE_PERIOD_MS - DISTANCE_ECHO_WAIT_MS);
+    }
+    say("Step 4 done. Expect OBSTACLE=1 below 20 cm and 0 again only above 25 cm.\r\n");
+
+#elif BRINGUP_STEP == 5
+    say("\r\nStep 5: nRF24L01 as receiver (PA level minimum).\r\n");
+    NRF24_Status_t st = NRF24_Init(hspi, NRF24_ROLE_RX);
+    (void)snprintf(buf, sizeof(buf), "NRF24_Init = %d (0 = OK, 3 = not found)\r\n", (int)st);
+    say(buf);
+    say_reg("CONFIG", NRF24_REG_CONFIG);         /* expect 0x0F (CRC16, PWR_UP, PRIM_RX) */
+    say_reg("EN_AA", NRF24_REG_EN_AA);           /* expect 0x01 */
+    say_reg("SETUP_AW", NRF24_REG_SETUP_AW);     /* expect 0x03 */
+    say_reg("SETUP_RETR", NRF24_REG_SETUP_RETR); /* expect 0x13 */
+    say_reg("RF_CH", NRF24_REG_RF_CH);           /* expect 0x4C (76) */
+    say_reg("RF_SETUP", NRF24_REG_RF_SETUP);     /* expect 0x00 (1 Mbps, -18 dBm) */
+    say_reg("STATUS", NRF24_REG_STATUS);         /* expect 0x0E (RX FIFO empty) */
+    say_reg("RX_PW_P0", NRF24_REG_RX_PW_P0);     /* expect 0x03 */
+    if (st != NRF24_OK) {
+        say("Check 3.3 V, the 10 uF capacitor, SPI2 wiring and the NRF_CSN/NRF_CE pins.\r\n");
+        return;
+    }
+    say("Listening for 30 s ...\r\n");
+    uint32_t start = HAL_GetTick();
+    uint32_t good = 0U, bad = 0U;
+    while ((uint32_t)(HAL_GetTick() - start) < 30000U) {
+        bool avail = false;
+        if ((NRF24_RxAvailable(&avail) == NRF24_OK) && avail) {
+            uint8_t raw[RADIO_PAYLOAD_SIZE];
+            RadioPacket_t pkt;
+            if (NRF24_ReadPayload(raw, RADIO_PAYLOAD_SIZE) != NRF24_OK) {
+                continue;
+            }
+            if (Packet_Decode(raw, RADIO_PAYLOAD_SIZE, &pkt)) {
+                good++;
+                (void)snprintf(buf, sizeof(buf), "seq=%3u cmd=%u speed=%3u\r\n",
+                               (unsigned)pkt.seq, (unsigned)pkt.cmd, (unsigned)pkt.speed);
+            } else {
+                bad++;
+                (void)snprintf(buf, sizeof(buf), "dropped: %02X %02X %02X\r\n",
+                               (unsigned)raw[0], (unsigned)raw[1], (unsigned)raw[2]);
+            }
+            say(buf);
+        }
+    }
+    (void)snprintf(buf, sizeof(buf), "Step 5 done: %lu valid, %lu dropped, IRQs counted %lu\r\n",
+                   (unsigned long)good, (unsigned long)bad, (unsigned long)NRF24_IrqCount());
+    say(buf);
+
+#else
+    (void)hspi;                                  /* steps 1-3: see Bringup_RobotActuators() */
+    (void)buf;
+#endif
+}
+
+#endif /* HAL_SPI_MODULE_ENABLED */
 
 #endif
