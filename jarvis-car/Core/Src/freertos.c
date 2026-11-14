@@ -47,10 +47,10 @@
 /* USER CODE BEGIN Variables */
 
 /* USER CODE END Variables */
-/* Definitions for defaultTask */
-osThreadId_t defaultTaskHandle;
-const osThreadAttr_t defaultTask_attributes = {
-  .name = "defaultTask",
+/* Definitions for DefaultTask */
+osThreadId_t DefaultTaskHandle;
+const osThreadAttr_t DefaultTask_attributes = {
+  .name = "DefaultTask",
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
@@ -109,7 +109,7 @@ const osEventFlagsAttr_t robotEvents_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
-void StartRecieveTask(void *argument);
+void StartReceiveTask(void *argument);
 void StartMotorTask(void *argument);
 void StartDistanceTask(void *argument);
 void StartLEDTask(void *argument);
@@ -166,11 +166,11 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
-  /* creation of defaultTask */
-  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  /* creation of DefaultTask */
+  DefaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &DefaultTask_attributes);
 
   /* creation of Receive_Task */
-  Receive_TaskHandle = osThreadNew(StartRecieveTask, NULL, &Receive_Task_attributes);
+  Receive_TaskHandle = osThreadNew(StartReceiveTask, NULL, &Receive_Task_attributes);
 
   /* creation of Motor_Task */
   Motor_TaskHandle = osThreadNew(StartMotorTask, NULL, &Motor_Task_attributes);
@@ -212,22 +212,22 @@ void StartDefaultTask(void *argument)
   /* USER CODE END StartDefaultTask */
 }
 
-/* USER CODE BEGIN Header_StartRecieveTask */
+/* USER CODE BEGIN Header_StartReceiveTask */
 /**
 * @brief Function implementing the Receive_Task thread.
 * @param argument: Not used
 * @retval None
 */
-/* USER CODE END Header_StartRecieveTask */
-void StartRecieveTask(void *argument)
+/* USER CODE END Header_StartReceiveTask */
+void StartReceiveTask(void *argument)
 {
-  /* USER CODE BEGIN StartRecieveTask */
+  /* USER CODE BEGIN StartReceiveTask */
   /* Infinite loop */
   for(;;)
   {
     osDelay(1);
   }
-  /* USER CODE END StartRecieveTask */
+  /* USER CODE END StartReceiveTask */
 }
 
 /* USER CODE BEGIN Header_StartMotorTask */
