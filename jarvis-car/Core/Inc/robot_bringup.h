@@ -5,6 +5,9 @@
  * Temporary: call from main.c (USER CODE BEGIN 2, after Actuators_Init) while
  * bringing the hardware up, then remove the call. Uses HAL_Delay, which is
  * fine here because the scheduler has not started yet.
+ * The IWDG is already running at this point, so the bench code refreshes it
+ * itself (waits are split into 100 ms pieces). When a step finishes, the board
+ * holds there (safe state, scheduler never started) until RESET is pressed.
  *
  * Choose the step with BRINGUP_STEP:
  *   1 = UART hello + servo centred at 1500 us and held (fit the horn now)

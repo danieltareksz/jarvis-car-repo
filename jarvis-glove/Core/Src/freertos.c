@@ -25,7 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "gesture_logic.h"   /* Angles_t, the angleQueue item type */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/

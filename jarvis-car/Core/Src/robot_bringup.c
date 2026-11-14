@@ -13,11 +13,48 @@
 #include "motor.h"
 #include "servo.h"
 
+#if defined(HAL_IWDG_MODULE_ENABLED)
+#include "iwdg.h"
+#endif
+
 static UART_HandleTypeDef *s_huart = NULL;
 
 static void say(const char *text)
 {
     (void)HAL_UART_Transmit(s_huart, (uint8_t *)text, (uint16_t)strlen(text), 100U);
+}
+
+/*
+ * The IWDG (~500 ms) is started by MX_IWDG_Init() before these bench tests run,
+ * and Motor_Task (which normally refreshes it) does not exist yet. So the bench
+ * code refreshes it itself and never waits longer than 100 ms at a time.
+ * This is bench-only code; in normal operation Motor_Task is the only refresher.
+ */
+static void bringup_kick(void)
+{
+#if defined(HAL_IWDG_MODULE_ENABLED)
+    (void)HAL_IWDG_Refresh(&hiwdg);
+#endif
+}
+
+static void bringup_wait(uint32_t ms)
+{
+    while (ms > 0U) {
+        uint32_t chunk = (ms > 100U) ? 100U : ms;
+        HAL_Delay(chunk);
+        bringup_kick();
+        ms -= chunk;
+    }
+}
+
+/* Park after a step so the board does not reset and repeat it. */
+static void bringup_hold(void)
+{
+    Actuators_SafeState();
+    say("Holding here (drive stopped, servo centred). Press RESET to run the step again.\r\n");
+    for (;;) {
+        bringup_wait(100U);
+    }
 }
 
 #if (BRINGUP_STEP < 1) || (BRINGUP_STEP > 5)
@@ -53,29 +90,29 @@ void Bringup_RobotActuators(UART_HandleTypeDef *huart)
     for (int32_t us = (int32_t)SERVO_CENTER_US; us > (int32_t)SERVO_MIN_US; us -= 10) {
         Servo_WritePulseUS((uint16_t)us);
         say_pulse((uint16_t)us);
-        HAL_Delay(300U);
+        bringup_wait(300U);
     }
     Servo_WritePulseUS((uint16_t)SERVO_MIN_US);  /* end exactly on the limit */
     say_pulse((uint16_t)SERVO_MIN_US);
-    HAL_Delay(1000U);
+    bringup_wait(1000U);
     Servo_Center();
-    HAL_Delay(1000U);
+    bringup_wait(1000U);
     for (int32_t us = (int32_t)SERVO_CENTER_US; us < (int32_t)SERVO_MAX_US; us += 10) {
         Servo_WritePulseUS((uint16_t)us);
         say_pulse((uint16_t)us);
-        HAL_Delay(300U);
+        bringup_wait(300U);
     }
     Servo_WritePulseUS((uint16_t)SERVO_MAX_US);
     say_pulse((uint16_t)SERVO_MAX_US);
-    HAL_Delay(1000U);
+    bringup_wait(1000U);
     Servo_Center();
     say("Sweep done. If the knuckles hit their stops, narrow SERVO_MIN_US / SERVO_MAX_US.\r\n");
 
 #elif BRINGUP_STEP == 3
     say("Step 3: drive motor at 50 %. Wheels off the ground.\r\n");
-    say("FORWARD\r\n");  Motor_Set(DRIVE_FORWARD, 50U);  HAL_Delay(2000U);
-    say("STOP\r\n");     Motor_Stop();                   HAL_Delay(1000U);
-    say("BACKWARD\r\n"); Motor_Set(DRIVE_BACKWARD, 50U); HAL_Delay(2000U);
+    say("FORWARD\r\n");  Motor_Set(DRIVE_FORWARD, 50U);  bringup_wait(2000U);
+    say("STOP\r\n");     Motor_Stop();                   bringup_wait(1000U);
+    say("BACKWARD\r\n"); Motor_Set(DRIVE_BACKWARD, 50U); bringup_wait(2000U);
     say("STOP\r\n");     Motor_Stop();
     say("If FORWARD went backwards, swap OUT1 and OUT2 on the L298N.\r\n");
 
@@ -84,6 +121,7 @@ void Bringup_RobotActuators(UART_HandleTypeDef *huart)
 #if BRINGUP_STEP <= 3
     Actuators_SafeState();
     say("Bring-up step finished: drive stopped, servo centred.\r\n");
+    bringup_hold();
 #endif
 }
 
@@ -119,7 +157,7 @@ void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi)
     say("\r\nStep 4: HC-SR04 distance every 60 ms for 15 s.\r\n");
     for (uint32_t i = 0U; i < 250U; i++) {
         HCSR04_Trigger();
-        HAL_Delay(DISTANCE_ECHO_WAIT_MS);
+        bringup_wait(DISTANCE_ECHO_WAIT_MS);
         uint32_t width_us = 0U;
         bool ready = HCSR04_GetEchoWidthUS(&width_us);
         uint32_t cm = HCSR04_ReadDistanceCm();
@@ -132,9 +170,10 @@ void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi)
                            (unsigned long)width_us, (unsigned long)cm, (unsigned)obstacle);
         }
         say(buf);
-        HAL_Delay(DISTANCE_PERIOD_MS - DISTANCE_ECHO_WAIT_MS);
+        bringup_wait(DISTANCE_PERIOD_MS - DISTANCE_ECHO_WAIT_MS);
     }
     say("Step 4 done. Expect OBSTACLE=1 below 20 cm and 0 again only above 25 cm.\r\n");
+    bringup_hold();
 
 #elif BRINGUP_STEP == 5
     say("\r\nStep 5: nRF24L01 as receiver (PA level minimum).\r\n");
@@ -151,12 +190,13 @@ void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi)
     say_reg("RX_PW_P0", NRF24_REG_RX_PW_P0);     /* expect 0x03 */
     if (st != NRF24_OK) {
         say("Check 3.3 V, the 10 uF capacitor, SPI2 wiring and the NRF_CSN/NRF_CE pins.\r\n");
-        return;
+        bringup_hold();
     }
     say("Listening for 30 s ...\r\n");
     uint32_t start = HAL_GetTick();
     uint32_t good = 0U, bad = 0U;
     while ((uint32_t)(HAL_GetTick() - start) < 30000U) {
+        bringup_kick();
         bool avail = false;
         if ((NRF24_RxAvailable(&avail) == NRF24_OK) && avail) {
             uint8_t raw[RADIO_PAYLOAD_SIZE];
@@ -179,6 +219,7 @@ void Bringup_RobotSensors(UART_HandleTypeDef *huart, SPI_HandleTypeDef *hspi)
     (void)snprintf(buf, sizeof(buf), "Step 5 done: %lu valid, %lu dropped, IRQs counted %lu\r\n",
                    (unsigned long)good, (unsigned long)bad, (unsigned long)NRF24_IrqCount());
     say(buf);
+    bringup_hold();
 
 #else
     (void)hspi;                                  /* steps 1-3: see Bringup_RobotActuators() */
