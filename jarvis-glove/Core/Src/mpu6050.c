@@ -91,8 +91,8 @@ MPU6050_Status_t MPU6050_ReadAccel(AccelRaw_t *out)
     return MPU6050_OK;
 }
 
-#else  /* I2C not enabled yet: apply code-docs/CUBEMX_SETUP.md (I2C1 on PB8/PB9) */
-#warning "mpu6050.c compiled out: enable I2C1 (PB8/PB9, 100 kHz, pull-ups) in CubeMX (CUBEMX_SETUP.md section C.1)"
+#else  /* I2C not enabled yet: apply code-docs/CUBEMX_SETUP.md (I2C1 on PB6/PB7) */
+#warning "mpu6050.c compiled out: enable I2C1 (PB6 SCL / PB7 SDA, 100 kHz, pull-ups) in CubeMX (CUBEMX_SETUP.md section C.1)"
 MPU6050_Status_t MPU6050_ReadWhoAmI(uint8_t *value) { (void)value; return MPU6050_ERR_NOT_READY; }
 MPU6050_Status_t MPU6050_ReadAccel(AccelRaw_t *out) { (void)out; return MPU6050_ERR_NOT_READY; }
 #endif

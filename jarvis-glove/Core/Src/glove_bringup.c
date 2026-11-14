@@ -111,7 +111,7 @@ void Bringup_Glove(UART_HandleTypeDef *huart, I2C_HandleTypeDef *hi2c)
         }
     }
     if (found == 0U) {
-        say("  nothing found: check 3.3 V, GND, SCL=PB8, SDA=PB9 and the pull-ups\r\n");
+        say("  nothing found: check 3.3 V, GND, SCL=PB6, SDA=PB7 and the pull-ups\r\n");
     }
     MPU6050_Status_t st = MPU6050_Init(hi2c);
     uint8_t who = 0U;

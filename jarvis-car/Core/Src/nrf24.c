@@ -346,7 +346,7 @@ NRF24_Status_t NRF24_ReadPayload(uint8_t *buf, uint8_t len)
     return NRF24_WriteReg(NRF24_REG_STATUS, (uint8_t)NRF24_STATUS_RX_DR);
 }
 
-#else  /* SPI not enabled yet: apply code-docs/CUBEMX_SETUP.md (SPI2 on PB13/PB14/PB15) */
+#else  /* SPI not enabled yet: apply code-docs/CUBEMX_SETUP.md (SPI2: PB13 SCK, PC2 MISO, PC3 MOSI) */
 #warning "nrf24.c compiled out: enable SPI2 and label PB12/PA8/PB10 as NRF_CSN/NRF_CE/NRF_IRQ in CubeMX (CUBEMX_SETUP.md)"
 NRF24_Status_t NRF24_ReadReg(uint8_t reg, uint8_t *value) { (void)reg; (void)value; return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_WriteReg(uint8_t reg, uint8_t value) { (void)reg; (void)value; return NRF24_ERR_NOT_READY; }

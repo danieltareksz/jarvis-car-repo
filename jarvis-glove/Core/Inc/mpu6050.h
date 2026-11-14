@@ -1,6 +1,6 @@
 /**
  * @file    mpu6050.h
- * @brief   MPU6050 accelerometer on I2C1 (PB8 SCL / PB9 SDA, 100 kHz, Labs 3 and 6).
+ * @brief   MPU6050 accelerometer on I2C1 (PB6 SCL / PB7 SDA, 100 kHz, as in Labs 3 and 6).
  *
  * Only the accelerometer is used (+/-2 g, 16384 counts per g). Any I2C error
  * means "no data" (Lec 4): the read function returns an error and leaves the
