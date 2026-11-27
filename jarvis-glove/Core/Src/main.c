@@ -29,7 +29,7 @@
 /* USER CODE BEGIN Includes */
 #include "app_config.h"
 #if DEBUG_STATS
-#include "tim.h"                                  /* TIM5: run-time stats counter (E.4) */
+#include "tim.h"
 #endif
 /* USER CODE END Includes */
 
@@ -102,7 +102,7 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 #if DEBUG_STATS
-  (void)HAL_TIM_Base_Start(&htim5);              /* free-running 1 MHz counter for the stats */
+  HAL_TIM_Base_Start(&htim5);
 #endif
   /* USER CODE END 2 */
 
