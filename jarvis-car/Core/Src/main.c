@@ -102,12 +102,10 @@ int main(void)
   MX_TIM4_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  /* Safe state before the scheduler starts (spec F10): drive off, servo at
-   * SERVO_CENTER_US. Motor_Task is the only writer of the actuators after this. */
-  __HAL_DBGMCU_FREEZE_IWDG();                     /* breakpoints must not reset the board */
+  __HAL_DBGMCU_FREEZE_IWDG();
   Actuators_Init(&htim3, TIM_CHANNEL_1, &htim4, TIM_CHANNEL_1);
   Actuators_SafeState();
-  HCSR04_Init(&htim2, TIM_CHANNEL_1);             /* starts TIM2 capture (1 MHz, 32-bit) */
+  HCSR04_Init(&htim2, TIM_CHANNEL_1);
   /* USER CODE END 2 */
 
   /* Init scheduler */
