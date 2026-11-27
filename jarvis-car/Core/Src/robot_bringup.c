@@ -134,7 +134,7 @@ void Bringup_RobotActuators(UART_HandleTypeDef *huart) {
 
 #if BRINGUP_STEP == 4
 static void testDistance(void) {
-    char buf[64];
+    char buf[96];
     bool obstacle = false;
     say("\r\nStep 4: HC-SR04 distance every 60 ms for 15 s.\r\n");
     for(uint32_t i = 0; i < 250U; i++) {
@@ -155,7 +155,9 @@ static void testDistance(void) {
         say(buf);
         waitMs(DISTANCE_PERIOD_MS - DISTANCE_ECHO_WAIT_MS);
     }
-    say("Step 4 done. Expect OBSTACLE=1 below 20 cm and 0 again only above 25 cm.\r\n");
+    snprintf(buf, sizeof(buf), "Step 4 done. Expect OBSTACLE=1 below %u cm and 0 again only above %u cm.\r\n",
+             (unsigned)OBSTACLE_SET_CM, (unsigned)OBSTACLE_CLEAR_CM);
+    say(buf);
     holdHere();
 }
 #endif
