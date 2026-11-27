@@ -165,7 +165,6 @@ standard names. */
 #define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 0
 
 /* USER CODE BEGIN Defines */
-/* Run-time stats for measurement builds only (DEBUG_STATS in app_config.h, D-041). */
 #if defined(__GNUC__) && !defined(__ASSEMBLER__)
 #include "app_config.h"
 #endif
@@ -173,8 +172,9 @@ standard names. */
 #include "stm32l4xx.h"
 #define configGENERATE_RUN_TIME_STATS            1
 #define configUSE_STATS_FORMATTING_FUNCTIONS     1
-#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()     /* timer already started at init */
-#define portGET_RUN_TIME_COUNTER_VALUE()         (TIM2->CNT)   /* 1 MHz, 32-bit */
+/* TIM2 already runs for the HC-SR04 */
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()
+#define portGET_RUN_TIME_COUNTER_VALUE()         (TIM2->CNT)
 #endif
 /* USER CODE END Defines */
 
