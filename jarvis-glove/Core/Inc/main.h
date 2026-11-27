@@ -59,6 +59,7 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define B1_Pin GPIO_PIN_13
 #define B1_GPIO_Port GPIOC
+#define B1_EXTI_IRQn EXTI15_10_IRQn
 #define USART_TX_Pin GPIO_PIN_2
 #define USART_TX_GPIO_Port GPIOA
 #define USART_RX_Pin GPIO_PIN_3
@@ -69,6 +70,7 @@ void Error_Handler(void);
 #define PROBE_GPIO_Port GPIOA
 #define NRF_IRQ_Pin GPIO_PIN_10
 #define NRF_IRQ_GPIO_Port GPIOB
+#define NRF_IRQ_EXTI_IRQn EXTI15_10_IRQn
 #define NRF_CSN_Pin GPIO_PIN_12
 #define NRF_CSN_GPIO_Port GPIOB
 #define LINK_LED_Pin GPIO_PIN_8

@@ -272,11 +272,15 @@ NRF24_Status_t NRF24_Init(SPI_HandleTypeDef *hspi, NRF24_Role_t role)
 }
 
 /* ---- Transmit (glove) --------------------------------------------------- */
-NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len)
+/*
+ * A send has two halves so Send_Task can sleep while the radio works:
+ *   NRF24_StartSend()   write the payload and pulse CE (returns at once)
+ *   ... the chip transmits, waits for the ACK, retries; then IRQ goes low ...
+ *   NRF24_FinishSend()  read the result, clear the flags, flush on failure
+ * NRF24_Send() runs both halves with a polling loop in between (bring-up).
+ */
+NRF24_Status_t NRF24_StartSend(const uint8_t *payload, uint8_t len)
 {
-    NRF24_Status_t st;
-    uint8_t status = 0U;
-
     if ((payload == NULL) || (len != RADIO_PAYLOAD_SIZE)) {
         return NRF24_ERR_PARAM;
     }
@@ -284,7 +288,7 @@ NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len)
         return NRF24_ERR_NOT_READY;
     }
 
-    st = transfer(CMD_W_TX_PAYLOAD, payload, NULL, len, NULL);
+    NRF24_Status_t st = transfer(CMD_W_TX_PAYLOAD, payload, NULL, len, NULL);
     if (st != NRF24_OK) {
         return st;
     }
@@ -296,28 +300,63 @@ NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len)
         /* about 15 us */
     }
     ce_low();
+    return NRF24_OK;
+}
 
-    /* Bounded wait for the result: TX_DS = ACK received, MAX_RT = gave up. */
+/* STATUS -> result: TX_DS = ACK received, MAX_RT = gave up, neither = still busy. */
+static NRF24_Status_t tx_result(uint8_t status)
+{
+    if ((status & NRF24_STATUS_TX_DS) != 0U) {
+        return NRF24_OK;
+    }
+    if ((status & NRF24_STATUS_MAX_RT) != 0U) {
+        return NRF24_ERR_MAX_RT;
+    }
+    return NRF24_ERR_TIMEOUT;
+}
+
+/* Clear the flags (releases the IRQ pin) and drop an unsent payload. */
+static void tx_cleanup(NRF24_Status_t result)
+{
+    (void)NRF24_ClearIrqFlags();
+    if (result != NRF24_OK) {
+        (void)transfer(CMD_FLUSH_TX, NULL, NULL, 0U, NULL);
+    }
+}
+
+NRF24_Status_t NRF24_FinishSend(void)
+{
+    uint8_t status = 0U;
+    NRF24_Status_t st = NRF24_GetStatus(&status);
+    if (st == NRF24_OK) {
+        st = tx_result(status);
+    }
+    tx_cleanup(st);
+    return st;
+}
+
+NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len)
+{
+    uint32_t start = DWT->CYCCNT;
+    NRF24_Status_t st = NRF24_StartSend(payload, len);
+    if (st != NRF24_OK) {
+        return st;
+    }
+
+    /* Bounded wait for TX_DS or MAX_RT, polling STATUS over SPI. */
     st = NRF24_ERR_TIMEOUT;
     while (elapsed_us(start) < NRF24_TX_TIMEOUT_US) {
+        uint8_t status = 0U;
         if (NRF24_GetStatus(&status) != NRF24_OK) {
             st = NRF24_ERR_SPI;
             break;
         }
-        if ((status & NRF24_STATUS_TX_DS) != 0U) {
-            st = NRF24_OK;
-            break;
-        }
-        if ((status & NRF24_STATUS_MAX_RT) != 0U) {
-            st = NRF24_ERR_MAX_RT;
+        st = tx_result(status);
+        if (st != NRF24_ERR_TIMEOUT) {
             break;
         }
     }
-
-    (void)NRF24_ClearIrqFlags();
-    if (st != NRF24_OK) {
-        (void)transfer(CMD_FLUSH_TX, NULL, NULL, 0U, NULL);   /* drop the unsent payload */
-    }
+    tx_cleanup(st);
     return st;
 }
 
@@ -346,7 +385,7 @@ NRF24_Status_t NRF24_ReadPayload(uint8_t *buf, uint8_t len)
     return NRF24_WriteReg(NRF24_REG_STATUS, (uint8_t)NRF24_STATUS_RX_DR);
 }
 
-#else  /* SPI not enabled yet: apply code-docs/CUBEMX_SETUP.md (SPI2: PB13 SCK, PC2 MISO, PC3 MOSI) */
+#else  /* SPI not enabled yet: apply code-docs/CUBEMX_SETUP.md (SPI2: PB13 SCK, PB14 MISO, PB15 MOSI) */
 #warning "nrf24.c compiled out: enable SPI2 and label PB12/PA8/PB10 as NRF_CSN/NRF_CE/NRF_IRQ in CubeMX (CUBEMX_SETUP.md)"
 NRF24_Status_t NRF24_ReadReg(uint8_t reg, uint8_t *value) { (void)reg; (void)value; return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_WriteReg(uint8_t reg, uint8_t value) { (void)reg; (void)value; return NRF24_ERR_NOT_READY; }
@@ -354,6 +393,8 @@ NRF24_Status_t NRF24_ReadRegMulti(uint8_t reg, uint8_t *buf, uint8_t len) { (voi
 NRF24_Status_t NRF24_WriteRegMulti(uint8_t reg, const uint8_t *buf, uint8_t len) { (void)reg; (void)buf; (void)len; return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_GetStatus(uint8_t *status) { (void)status; return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len) { (void)payload; (void)len; return NRF24_ERR_NOT_READY; }
+NRF24_Status_t NRF24_StartSend(const uint8_t *payload, uint8_t len) { (void)payload; (void)len; return NRF24_ERR_NOT_READY; }
+NRF24_Status_t NRF24_FinishSend(void) { return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_RxAvailable(bool *available) { if (available != NULL) { *available = false; } return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_ReadPayload(uint8_t *buf, uint8_t len) { (void)buf; (void)len; return NRF24_ERR_NOT_READY; }
 NRF24_Status_t NRF24_ClearIrqFlags(void) { return NRF24_ERR_NOT_READY; }

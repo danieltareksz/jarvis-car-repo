@@ -31,6 +31,17 @@ GLOVE="$HERE/../../jarvis-glove/Core"
 build_and_run test_gesture_logic "$GLOVE/Inc" \
     "$HERE/test_gesture_logic.c" "$GLOVE/Src/gesture_logic.c" -lm
 
+build_and_run test_link_frame "$CAR/Inc" \
+    "$HERE/test_link_frame.c" "$CAR/Src/link_frame.c" "$CAR/Src/packet_logic.c"
+
+# Files shared by both boards must stay byte-identical.
+for f in Inc/protocol.h Inc/nrf24.h Src/nrf24.c Inc/link_frame.h Src/link_frame.c; do
+    if ! cmp -s "$CAR/$f" "$GLOVE/$f"; then
+        echo "FAIL: $f differs between jarvis-car and jarvis-glove"
+        FAILED=1
+    fi
+done
+
 if [ "$FAILED" -ne 0 ]; then
     echo "SOME HOST TESTS FAILED"
     exit 1

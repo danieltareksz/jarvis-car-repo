@@ -68,8 +68,11 @@ static void test_invalid_input(void)
 static void test_servo_clamp(void)
 {
     CHECK(Drive_ClampServoUS(0U) == SERVO_MIN_US);
-    CHECK(Drive_ClampServoUS(1000U) == SERVO_MIN_US);
-    CHECK(Drive_ClampServoUS(2000U) == SERVO_MAX_US);
+    CHECK(Drive_ClampServoUS((uint16_t)(SERVO_MIN_US - 1U)) == SERVO_MIN_US);
+    CHECK(Drive_ClampServoUS((uint16_t)(SERVO_MAX_US + 1U)) == SERVO_MAX_US);
+    CHECK(Drive_ClampServoUS((uint16_t)SERVO_MIN_US) == SERVO_MIN_US);
+    CHECK(Drive_ClampServoUS((uint16_t)SERVO_MAX_US) == SERVO_MAX_US);
+    CHECK(SERVO_LEFT_US < SERVO_CENTER_US && SERVO_CENTER_US < SERVO_RIGHT_US);
     CHECK(Drive_ClampServoUS(65535U) == SERVO_MAX_US);
     CHECK(Drive_ClampServoUS(SERVO_CENTER_US) == SERVO_CENTER_US);
     for (uint8_t c = 0U; c < (uint8_t)CMD_COUNT; c++) {
@@ -90,11 +93,13 @@ static void test_link_timeout_and_wraparound(void)
 
 static void test_obstacle_hysteresis(void)
 {
-    CHECK(Drive_ObstacleUpdate(false, 19U) == true);    /* below 20: set            */
-    CHECK(Drive_ObstacleUpdate(false, 20U) == false);   /* band, was clear: stays   */
-    CHECK(Drive_ObstacleUpdate(true, 22U) == true);     /* band, was set: stays     */
-    CHECK(Drive_ObstacleUpdate(true, 25U) == true);     /* 25 is still in the band  */
-    CHECK(Drive_ObstacleUpdate(true, 26U) == false);    /* above 25: clear          */
+    const uint32_t set = OBSTACLE_SET_CM, clr = OBSTACLE_CLEAR_CM, mid = (set + clr) / 2U;
+    CHECK(Drive_ObstacleUpdate(false, set - 1U) == true);    /* below SET: set           */
+    CHECK(Drive_ObstacleUpdate(false, set) == false);        /* band, was clear: stays   */
+    CHECK(Drive_ObstacleUpdate(true, mid) == true);          /* band, was set: stays     */
+    CHECK(Drive_ObstacleUpdate(true, clr) == true);          /* CLEAR is still the band  */
+    CHECK(Drive_ObstacleUpdate(true, clr + 1U) == false);    /* above CLEAR: clear       */
+    CHECK(set == 40U && clr == 50U);                         /* D-051 values             */
     CHECK(Drive_ObstacleUpdate(true, UINT32_MAX) == false); /* no echo = clear      */
 }
 

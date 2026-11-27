@@ -21,12 +21,16 @@
 #include "cmsis_os.h"
 #include "i2c.h"
 #include "spi.h"
+#include "tim.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "app_config.h"
+#if DEBUG_STATS
+#include "tim.h"                                  /* TIM5: run-time stats counter (E.4) */
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -94,8 +98,12 @@ int main(void)
   MX_USART2_UART_Init();
   MX_I2C1_Init();
   MX_SPI2_Init();
+  MX_TIM5_Init();
+  MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-
+#if DEBUG_STATS
+  (void)HAL_TIM_Base_Start(&htim5);              /* free-running 1 MHz counter for the stats */
+#endif
   /* USER CODE END 2 */
 
   /* Init scheduler */

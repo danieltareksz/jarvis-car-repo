@@ -27,7 +27,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "app_config.h"
+#include "actuators.h"
+#include "hcsr04.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -98,8 +100,14 @@ int main(void)
   MX_TIM2_Init();
   MX_TIM3_Init();
   MX_TIM4_Init();
+  MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  /* Safe state before the scheduler starts (spec F10): drive off, servo at
+   * SERVO_CENTER_US. Motor_Task is the only writer of the actuators after this. */
+  __HAL_DBGMCU_FREEZE_IWDG();                     /* breakpoints must not reset the board */
+  Actuators_Init(&htim3, TIM_CHANNEL_1, &htim4, TIM_CHANNEL_1);
+  Actuators_SafeState();
+  HCSR04_Init(&htim2, TIM_CHANNEL_1);             /* starts TIM2 capture (1 MHz, 32-bit) */
   /* USER CODE END 2 */
 
   /* Init scheduler */

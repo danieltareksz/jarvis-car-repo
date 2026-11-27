@@ -10,7 +10,7 @@
  * holds there (safe state, scheduler never started) until RESET is pressed.
  *
  * Choose the step with BRINGUP_STEP:
- *   1 = UART hello + servo centred at 1500 us and held (fit the horn now)
+ *   1 = UART hello + servo held at SERVO_CENTER_US (check the wheels are straight)
  *   2 = servo sweep between SERVO_MIN_US and SERVO_MAX_US (wheels off the ground)
  *   3 = drive motor FORWARD / STOP / BACKWARD / STOP at 50 % (wheels off the ground)
  *   4 = HC-SR04: print the distance and the obstacle flag every 60 ms for ~15 s

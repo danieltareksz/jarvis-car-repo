@@ -9,7 +9,7 @@
  *   Sensor_Task, every 20 ms:
  *     MPU6050_ReadAccel(&raw)                      I2C error -> skip (no data)
  *     Gesture_TiltFromAccel(&raw, &tilt)           false -> skip (no data)
- *     while calibrating: BiasCal_Add(&cal, tilt)   50 samples, hand level
+ *     while calibrating: BiasCal_Add(&cal, tilt)   3 s (150 samples), hand level
  *     tilt = Gesture_RemoveBias(tilt, bias)
  *     tilt = TiltFilter_Update(&filter, tilt)      EWMA, a = 0.3
  *     angles = Gesture_ToCdeg(tilt)  -> angleQueue
@@ -19,7 +19,8 @@
  *     if (Debounce_Update(&deb, cmd, &out)) -> cmdQueue
  *
  * Axes: the MPU6050 lies flat on the back of the hand with X towards the
- * fingers. Pitch > 0 = fingers down (FORWARD), roll > 0 = tilted to the
+ * fingers, or with Y along the fingers when GESTURE_SWAP_AXES is 1 (the
+ * real glove). Pitch > 0 = fingers down (FORWARD), roll > 0 = tilted to the
  * right (RIGHT). GESTURE_PITCH_SIGN / GESTURE_ROLL_SIGN flip them if needed.
  */
 #ifndef GESTURE_LOGIC_H
@@ -54,10 +55,14 @@ typedef struct {
     bool   primed;     /* false until the first sample   */
 } TiltFilter_t;
 
-/** Start-up bias calibration state (average of N level-hand samples). */
+/** Start-up bias calibration state (average of N level-hand samples).
+ *  Both angles are averaged as unit vectors (sum of sin and cos), so readings
+ *  that straddle +/-180 deg (sensor mounted upside down) average correctly. */
 typedef struct {
-    float    sum_pitch_deg;
-    float    sum_roll_deg;
+    float    sum_pitch_sin;
+    float    sum_pitch_cos;
+    float    sum_roll_sin;
+    float    sum_roll_cos;
     uint16_t count;
 } BiasCal_t;
 
@@ -79,8 +84,11 @@ typedef struct {
  */
 bool Gesture_TiltFromAccel(const AccelRaw_t *raw, Tilt_t *out);
 
-/** tilt - bias, axis by axis. */
+/** tilt - bias, axis by axis, each wrapped back into (-180, +180]. */
 Tilt_t Gesture_RemoveBias(Tilt_t tilt, Tilt_t bias);
+
+/** Wrap an angle into (-180, +180] deg (used after bias removal). */
+float Gesture_Wrap180(float deg);
 
 /** Degrees -> centi-degrees, rounded and clamped to the int16_t range. */
 Angles_t Gesture_ToCdeg(Tilt_t tilt);
@@ -106,7 +114,7 @@ bool BiasCal_Add(BiasCal_t *cal, Tilt_t sample);
 /** True once enough samples were collected. */
 bool BiasCal_Done(const BiasCal_t *cal);
 
-/** Average of the samples so far (0, 0 if none). */
+/** Average of the samples so far (0, 0 if none); roll is a circular mean. */
 Tilt_t BiasCal_Bias(const BiasCal_t *cal);
 
 /* ---- Classification (spec 4.7) -------------------------------------------- */

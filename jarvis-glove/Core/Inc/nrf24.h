@@ -108,6 +108,20 @@ NRF24_Status_t NRF24_GetStatus(uint8_t *status);
  */
 NRF24_Status_t NRF24_Send(const uint8_t *payload, uint8_t len);
 
+/**
+ * TX role, first half of a send: write the payload and pulse CE, then return
+ * without waiting. The IRQ pin goes low when the result (TX_DS or MAX_RT) is
+ * ready; then call NRF24_FinishSend(). Same checks as NRF24_Send().
+ */
+NRF24_Status_t NRF24_StartSend(const uint8_t *payload, uint8_t len);
+
+/**
+ * TX role, second half: read STATUS. TX_DS -> NRF24_OK, MAX_RT ->
+ * NRF24_ERR_MAX_RT, neither yet -> NRF24_ERR_TIMEOUT. Always clears the flags,
+ * and flushes the TX FIFO on any failure.
+ */
+NRF24_Status_t NRF24_FinishSend(void);
+
 /** RX role: *available = true while the RX FIFO holds at least one payload. */
 NRF24_Status_t NRF24_RxAvailable(bool *available);
 

@@ -81,7 +81,7 @@ void Bringup_RobotActuators(UART_HandleTypeDef *huart)
 #endif
 
 #if BRINGUP_STEP == 1
-    say("Step 1: servo centred at 1500 us. Fit the horn straight now.\r\n");
+    say("Step 1: servo at its centre pulse (SERVO_CENTER_US). Wheels should point straight.\r\n");
     Servo_Center();
     say_pulse((uint16_t)SERVO_CENTER_US);
 

@@ -26,12 +26,23 @@ static int near(float a, float b, float tol) { return fabsf(a - b) <= tol; }
 static AccelRaw_t accel_for(float pitch_deg, float roll_deg)
 {
     float p = pitch_deg * DEG_TO_RAD, r = roll_deg * DEG_TO_RAD;
+#if GESTURE_SWAP_AXES
+    /* sensor turned 90 deg: Y along the fingers, X across the hand; the axis
+     * signs model the real glove (GESTURE_*_SIGN) */
+    AccelRaw_t a = {
+        .x = (int16_t)lrintf(GESTURE_ROLL_SIGN * ONE_G * sinf(r)),
+        .y = (int16_t)lrintf(GESTURE_PITCH_SIGN * ONE_G * cosf(r) * sinf(p)),
+        .z = (int16_t)lrintf(ONE_G * cosf(r) * cosf(p))
+    };
+    return a;
+#else
     AccelRaw_t a = {
         .x = (int16_t)lrintf(-ONE_G * sinf(p)),
         .y = (int16_t)lrintf(ONE_G * cosf(p) * sinf(r)),
         .z = (int16_t)lrintf(ONE_G * cosf(p) * cosf(r))
     };
     return a;
+#endif
 }
 
 static Angles_t cdeg(int16_t pitch, int16_t roll)
@@ -45,7 +56,7 @@ static void test_config_values(void)
     CHECK(GESTURE_EWMA_ALPHA > 0.0f && GESTURE_EWMA_ALPHA <= 1.0f);
     CHECK(near(GESTURE_EWMA_ALPHA, 0.3f, 1e-6f));
     CHECK(GESTURE_DEADZONE_CDEG == 1500 && GESTURE_THRESHOLD_CDEG == 2500);
-    CHECK(GESTURE_CAL_SAMPLES == 50U && GESTURE_DEBOUNCE_COUNT == 2U);
+    CHECK(GESTURE_CAL_SAMPLES == 150U && GESTURE_DEBOUNCE_COUNT == 2U);
     CHECK(sizeof(Angles_t) == 4U);          /* angleQueue item size in CubeMX */
 }
 
@@ -63,14 +74,25 @@ static void test_tilt_from_accel(void)
         CHECK(near(t.pitch_deg, cases[i][0], 0.1f));
         CHECK(near(t.roll_deg, cases[i][1], 0.1f));
     }
+#if GESTURE_SWAP_AXES
+    /* real glove (sensor turned 90 deg, both signs -1): fingers down = +pitch
+     * (y negative), right side down = +roll (x negative) */
+    AccelRaw_t fwd = { 0, (int16_t)(GESTURE_PITCH_SIGN * 8000), 14000 };
+    CHECK(Gesture_TiltFromAccel(&fwd, &t) && t.pitch_deg > 0.0f && near(t.roll_deg, 0.0f, 0.01f));
+    AccelRaw_t right = { (int16_t)(GESTURE_ROLL_SIGN * 8000), 0, 14000 };
+    CHECK(Gesture_TiltFromAccel(&right, &t) && t.roll_deg > 0.0f && near(t.pitch_deg, 0.0f, 0.01f));
+    AccelRaw_t big = { 0, (int16_t)(GESTURE_PITCH_SIGN * 1000), 1732 };
+    AccelRaw_t small = { 0, (int16_t)(GESTURE_PITCH_SIGN * 100), 173 };
+#else
     /* fingers down = +pitch (x negative), right side down = +roll (y positive) */
     AccelRaw_t fwd = { -8000, 0, 14000 };
     CHECK(Gesture_TiltFromAccel(&fwd, &t) && t.pitch_deg > 0.0f);
     AccelRaw_t right = { 0, 8000, 14000 };
     CHECK(Gesture_TiltFromAccel(&right, &t) && t.roll_deg > 0.0f);
+    AccelRaw_t big = { -1000, 0, 1732 }, small = { -100, 0, 173 };
+#endif
 
     /* scale does not matter (gain cancels in atan2) */
-    AccelRaw_t big = { -1000, 0, 1732 }, small = { -100, 0, 173 };
     Tilt_t tb, ts;
     CHECK(Gesture_TiltFromAccel(&big, &tb) && Gesture_TiltFromAccel(&small, &ts));
     CHECK(near(tb.pitch_deg, ts.pitch_deg, 0.1f) && near(tb.pitch_deg, 30.0f, 0.1f));
@@ -98,6 +120,64 @@ static void test_cdeg_and_bias(void)
     Tilt_t bias = { 3.0f, -2.0f };
     Tilt_t r = Gesture_RemoveBias(t, bias);
     CHECK(near(r.pitch_deg, 22.004f, 1e-3f) && near(r.roll_deg, -12.996f, 1e-3f));
+}
+
+/* Sensor mounted upside down: level roll reads ~+/-180 and flips sign with
+ * noise. The bias must average to ~180 (not ~0) and small tilts must stay small
+ * after bias removal instead of jumping by 360 deg (the -327.68 deg bug). */
+static void test_roll_wraparound(void)
+{
+    CHECK(near(Gesture_Wrap180(190.0f), -170.0f, 1e-4f));
+    CHECK(near(Gesture_Wrap180(-190.0f), 170.0f, 1e-4f));
+    CHECK(near(Gesture_Wrap180(-358.0f), 2.0f, 1e-4f));
+    CHECK(near(Gesture_Wrap180(180.0f), 180.0f, 1e-4f));
+    CHECK(near(Gesture_Wrap180(-180.0f), 180.0f, 1e-4f));
+    CHECK(near(Gesture_Wrap180(12.5f), 12.5f, 1e-4f));
+
+    BiasCal_t cal;
+    BiasCal_Reset(&cal);
+    for (uint16_t i = 0U; i < GESTURE_CAL_SAMPLES; i++) {
+        Tilt_t s = { 3.0f, ((i % 2U) == 0U) ? 179.0f : -179.0f };
+        (void)BiasCal_Add(&cal, s);
+    }
+    Tilt_t b = BiasCal_Bias(&cal);
+    CHECK(near(fabsf(b.roll_deg), 180.0f, 0.01f));   /* a plain mean would give 0 */
+    CHECK(near(b.pitch_deg, 3.0f, 1e-3f));
+
+    /* level: raw roll flips between +179 and -179 -> about +/-1 after bias */
+    Tilt_t lvl_a = { 3.0f, 179.0f }, lvl_b = { 3.0f, -179.0f };
+    Tilt_t ra = Gesture_RemoveBias(lvl_a, b), rb = Gesture_RemoveBias(lvl_b, b);
+    CHECK(fabsf(ra.roll_deg) < 1.5f && fabsf(rb.roll_deg) < 1.5f);
+    CHECK(Gesture_Classify(Gesture_ToCdeg(ra)) == CMD_STOP);
+    CHECK(Gesture_Classify(Gesture_ToCdeg(rb)) == CMD_STOP);
+
+    /* 40 deg tilt each way: raw -140 / +140 -> +40 / -40, never saturated */
+    Tilt_t r1 = Gesture_RemoveBias((Tilt_t){ 3.0f, -140.0f }, b);
+    Tilt_t r2 = Gesture_RemoveBias((Tilt_t){ 3.0f, 140.0f }, b);
+    CHECK(near(fabsf(r1.roll_deg), 40.0f, 0.1f) && near(fabsf(r2.roll_deg), 40.0f, 0.1f));
+    CHECK((r1.roll_deg > 0.0f) != (r2.roll_deg > 0.0f));
+    Angles_t a1 = Gesture_ToCdeg(r1);
+    CHECK(a1.roll_cdeg > -5000 && a1.roll_cdeg < 5000);
+
+    /* pitch wraps too (with the axes swapped it comes from the +/-180 atan2) */
+    BiasCal_Reset(&cal);
+    for (uint16_t i = 0U; i < GESTURE_CAL_SAMPLES; i++) {
+        Tilt_t s = { ((i % 2U) == 0U) ? 179.0f : -179.0f, 0.0f };
+        (void)BiasCal_Add(&cal, s);
+    }
+    Tilt_t bp = BiasCal_Bias(&cal);
+    CHECK(near(fabsf(bp.pitch_deg), 180.0f, 0.01f));
+    Tilt_t fp = Gesture_RemoveBias((Tilt_t){ -140.0f, 0.0f }, bp);
+    CHECK(near(fabsf(fp.pitch_deg), 40.0f, 0.1f));
+
+    /* back tilt with the upside-down sensor: pitch must win, not a wrapped roll */
+    Tilt_t back = Gesture_RemoveBias((Tilt_t){ -35.0f, -178.0f }, b);
+    CHECK(Gesture_Classify(Gesture_ToCdeg(back)) == CMD_BACKWARD);
+}
+
+static void test_calibration_time(void)
+{
+    CHECK(GESTURE_CAL_SAMPLES * SENSOR_PERIOD_MS == 3000U);   /* 3 s at 20 ms */
 }
 
 static void test_bias_calibration(void)
@@ -282,6 +362,8 @@ int main(void)
     test_tilt_from_accel();
     test_cdeg_and_bias();
     test_bias_calibration();
+    test_roll_wraparound();
+    test_calibration_time();
     test_ewma();
     test_classify_basic();
     test_classify_band_is_stop_without_hysteresis();
