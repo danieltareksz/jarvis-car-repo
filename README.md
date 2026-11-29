@@ -56,22 +56,7 @@ Jarvis Car is a small robot car that you drive by tilting your hand. There is no
 
 **Block diagram**
 
-```mermaid
-flowchart LR
-    subgraph Glove["Glove: NUCLEO-L476RG + FreeRTOS"]
-        IMU["MPU6050<br/>accelerometer"] -- "I2C1, 100 kHz" --> GMCU["STM32L476RG"]
-        GMCU --> GLED["Link LED"]
-    end
-    subgraph Car["Car: NUCLEO-L476RG + FreeRTOS"]
-        CMCU["STM32L476RG"] -- "TIM3 PWM + IN1/IN2" --> L298N["L298N driver"] --> MOTOR["Rear DC motor"]
-        CMCU -- "TIM4 PWM, 50 Hz" --> SERVO["Steering servo"]
-        US["HC-SR04<br/>ultrasonic"] -- "ECHO: TIM2 input capture" --> CMCU
-        CMCU -- "TRIG" --> US
-        CMCU --> CLED["Link LED and<br/>obstacle LED"]
-        CMCU --> WDG["Independent<br/>watchdog"]
-    end
-    GMCU -- "USART1, 9600 baud" --> TX(("XBee")) -. "2.4 GHz" .-> RX(("XBee")) --> CMCU
-```
+![Block diagram: the glove and the car, linked only by the radio](docs/images/block-diagram.png)
 
 ### Wiring
 
@@ -100,7 +85,7 @@ flowchart LR
 
 **Power**
 
-- **Nucleo boards and other components.** The two Nucleo boards use 5 V power bank supply, plugged in through the board. Each board then powers its other components through a breadboard. The car's DC motor is the exception.
+- **Nucleo boards and other components.** Each Nucleo board runs from a 5 V power bank plugged into the board. The board then powers every other component on its side through a breadboard. The car's DC motor is the exception.
 - **Motor.** The rear DC motor has its own supply of 4 × AA batteries, connected through a rocker switch and the L298N.
 - **Voltages.** The MPU6050 runs on 3.3 V and the HC-SR04 on 5 V. The nRF24L01 (alternative link) also runs on 3.3 V.
 - **Ground.** All grounds are connected together.
@@ -119,50 +104,13 @@ All timers run from the 80 MHz system clock: f = 80 MHz / ((PSC + 1) · (ARR + 1
 
 ### End-to-end flow
 
-```mermaid
-flowchart TD
-    A([Glove powers up]) --> B["Hold the hand level for 3 s:<br/>average 150 readings as the bias"]
-    B --> C["Every 20 ms: read the MPU6050"]
-    C --> D["pitch = atan2(−aₓ, √(a_y² + a_z²))<br/>roll = atan2(a_y, a_z)"]
-    D --> E["Subtract the bias, then smooth:<br/>S = 0.3·Y + 0.7·S_prev"]
-    E --> F{"Classify the tilt"}
-    F -- "both within ±15°" --> G["STOP"]
-    F -- "pitch ≥ 25°" --> H["FORWARD / BACKWARD"]
-    F -- "roll ≥ 25°" --> I["LEFT / RIGHT"]
-    G & H & I --> J{"Same result twice in a row,<br/>and different from the last command?"}
-    J -- "no" --> C
-    J -- "yes" --> K["Send the new command"]
-    K --> L["Repeat the current command<br/>every 50 ms as a heartbeat"]
-    L -. "wireless frame" .-> M["Car: check the frame and the packet<br/>(CRC-8, valid command, speed 0–100)"]
-    M --> N{"Obstacle under 40 cm<br/>and the command moves forward?"}
-    N -- "yes" --> O["Stop the motor, centre the servo"]
-    N -- "no" --> P["Set the motor direction, PWM and servo angle"]
-```
+![End-to-end flow from a hand tilt on the glove to motion on the car](docs/images/flow-diagram.png)
 
-If both axes pass 25°, the larger tilt wins. If the glove gets no sensor readings for 60 ms (for example, the sensor comes loose), it sends STOP on its own.
+If both axes pass 25°, the larger tilt wins. If the glove gets no sensor readings for 60 ms (for example, the sensor comes loose), it sends STOP on its own. On the car, `Motor_Task` runs the checks on the right every time a command arrives, and at least every 50 ms when none does.
 
 ### Car state diagram
 
-```mermaid
-stateDiagram-v2
-    [*] --> Stopped: power-up or watchdog reset
-    Stopped --> Driving: FORWARD / LEFT / RIGHT, path clear
-    Stopped --> Reversing: BACKWARD
-    Driving --> Stopped: STOP
-    Driving --> Reversing: BACKWARD
-    Reversing --> Stopped: STOP
-    Reversing --> Driving: FORWARD / LEFT / RIGHT, path clear
-    Driving --> ObstacleHold: obstacle under 40 cm
-    Stopped --> ObstacleHold: forward command, obstacle under 40 cm
-    ObstacleHold --> Reversing: BACKWARD (escape)
-    ObstacleHold --> Driving: path clear beyond 50 cm
-    ObstacleHold --> Stopped: STOP
-    Stopped --> LinkLost: no valid command for 300 ms
-    Driving --> LinkLost: no valid command for 300 ms
-    Reversing --> LinkLost: no valid command for 300 ms
-    ObstacleHold --> LinkLost: no valid command for 300 ms
-    LinkLost --> Stopped: valid command arrives
-```
+![Car state diagram: Stopped, Driving, Reversing, ObstacleHold and LinkLost](docs/images/state-diagram.png)
 
 | State | Motor | Servo | Car LEDs |
 |---|---|---|---|
@@ -239,6 +187,8 @@ With the estimates above, U ≈ 0.19 on the glove (XBee build) and U ≈ 0.02 on
 
 ### Task Communication and Synchronization
 
+![Tasks, queues, semaphores and event flags on the glove and the car](docs/images/task-communication.png)
+
 **Glove**
 
 | Object | Type | Between | Purpose |
@@ -264,12 +214,19 @@ With the estimates above, U ≈ 0.19 on the glove (XBee build) and U ≈ 0.02 on
 
 ## System Photo
 
-> [!IMPORTANT]
-> **TO FILL:** Add photos of the glove, the car and both together in action. Save them in `docs/images/` and uncomment the lines below.
+**The glove and the car together.** The glove is a NUCLEO-L476RG strapped to the back of the hand, with the MPU6050 and the XBee on top. The car carries the second Nucleo, the L298N driver, the steering servo, the HC-SR04 and the 4 × AA motor pack.
 
-<!-- ![The glove](docs/images/glove.jpg) -->
-<!-- ![The car](docs/images/car.jpg) -->
-<!-- ![The system in action](docs/images/in-action.jpg) -->
+![The glove and the car side by side, and a USB power bank](docs/images/glove-and-car.jpg)
+
+| The glove | The car |
+|---|---|
+| ![The glove: NUCLEO-L476RG, MPU6050 and XBee on a hand strap](docs/images/glove.jpg) | ![The car: servo-steered chassis with the Nucleo, L298N, HC-SR04 and AA pack](docs/images/car.jpg) |
+
+**In action.** Tilting the hand drives and steers the car.
+
+| Driving in the lab | Steering with the glove |
+|---|---|
+| ![Driving the car from the glove in the lab](docs/images/in-action.jpg) | ![The glove pointed at the car, ready to drive](docs/images/driving-the-car.jpg) |
 
 ## Screenshots
 
@@ -294,7 +251,7 @@ Not required: this is a physical project, so see [System Photo](#system-photo).
 jarvis-car/      STM32CubeIDE project for the car
 jarvis-glove/    STM32CubeIDE project for the glove
 tests/host/      unit tests for the decision logic, run on a PC
-docs/images/     diagrams and photos for this README
+docs/images/     diagrams and photos for this README (SVG sources in docs/images/src/)
 ```
 
 In each project, CubeMX generates the peripheral set-up from the `.ioc` file. Our own code is in `Core/Src` and `Core/Inc`. Every tunable number (periods, thresholds, servo pulses) is a named constant in `Core/Inc/app_config.h`. `protocol.h`, `link_frame.c/.h` and `nrf24.c/.h` are identical on both boards, so the two sides always agree on the packet format and radio settings.
