@@ -33,9 +33,9 @@ Jarvis Car is a small robot car that you drive by tilting your hand. There is no
 - **Obstacles.** An HC-SR04 ultrasonic sensor on the front checks the distance every 60 ms. If something is closer than 40 cm, the car refuses to move forward, whether straight or turning. Reversing is still allowed, so you can back away. The block lifts once the path is clear beyond 50 cm.
 - **Software freeze.** An independent watchdog resets the car's board if any of its tasks hangs. After the reset the motor is off and the wheels are straight.
 
-**The wireless link.** The firmware supports two links, chosen at build time with `LINK_USE_XBEE` in both `app_config.h` files:
+**The wireless link.** The final demo and video use XBee radios. The firmware supports two links, chosen at build time with `LINK_USE_XBEE` in both `app_config.h` files:
 
-- **XBee Series 1 radios** in transparent mode over USART1 at 9600 baud. Each command travels in a 5-byte frame with a start byte and a CRC-8 check. This is the link in the current build (`LINK_USE_XBEE = 1`).
+- **XBee Series 1 radios** in transparent mode over USART1 at 9600 baud. Each command travels in a 5-byte frame with a start byte and a CRC-8 check. This is the link used in the final demo (`LINK_USE_XBEE = 1`).
 - **nRF24L01 radios** over SPI2, with hardware CRC and automatic acknowledgements. This was the original design, and the code for it is still in place (`LINK_USE_XBEE = 0`).
 
 **Who it is for.** The project shows how a real-time embedded system can turn natural body movement into safe control of a machine. Possible users are:
@@ -43,9 +43,6 @@ Jarvis Car is a small robot car that you drive by tilting your hand. There is no
 - people who find joysticks or small buttons hard to use;
 - operators who need to control a vehicle while keeping their eyes on it;
 - students learning embedded systems, as a hands-on example of FreeRTOS, sensors, wireless links and fail-safe design.
-
-> [!IMPORTANT]
-> **TO FILL:** Confirm which link (XBee or nRF24L01) the final demo and video use. If it is the nRF24L01, change the "current build" line above.
 
 ## System Diagram
 
@@ -73,7 +70,7 @@ flowchart LR
         CMCU --> CLED["Link LED and<br/>obstacle LED"]
         CMCU --> WDG["Independent<br/>watchdog"]
     end
-    GMCU -- "USART1 9600 (XBee)<br/>or SPI2 (nRF24L01)" --> TX(("Radio")) -. "2.4 GHz" .-> RX(("Radio")) --> CMCU
+    GMCU -- "USART1, 9600 baud" --> TX(("XBee")) -. "2.4 GHz" .-> RX(("XBee")) --> CMCU
 ```
 
 ### Wiring
@@ -93,7 +90,7 @@ flowchart LR
 | Part | Signal | STM32 pin |
 |---|---|---|
 | L298N (channel A) | ENA / IN1 / IN2 | PA6 (TIM3 CH1) / PC0 / PC1 |
-| Steering servo (MG996R) | signal | PB6 (TIM4 CH1), powered from its own 5–6 V supply |
+| Steering servo (MG996R) | signal | PB6 (TIM4 CH1), 5 V power through the breadboard |
 | HC-SR04 | TRIG / ECHO | PA1 / PA0 (TIM2 CH1, through a 10 kΩ / 10 kΩ divider) |
 | XBee (receive only) | DOUT | PA10 (USART1 RX) |
 | nRF24L01 (alternative link) | SCK / MISO / MOSI, CSN / CE / IRQ | PB13 / PB14 / PB15 (SPI2), PB12 / PA8 / PB10 |
@@ -101,10 +98,12 @@ flowchart LR
 | Scope timing probe | — | PA7 |
 | Debug UART | TX / RX | PA2 / PA3 (USART2, 115200 8N1) |
 
-**Power.** The rear motor runs from an AA pack through a rocker switch and the L298N. The servo has its own 5 V supply, because servo current spikes can reset the Nucleo. The nRF24L01 and the MPU6050 run on 3.3 V, and the HC-SR04 on 5 V. All grounds are connected together.
+**Power**
 
-> [!IMPORTANT]
-> **TO FILL:** How are the two Nucleo boards powered during the demo (USB power bank, 9 V battery into VIN, laptop USB)? Also give the final motor battery (it is 4 × AA at the moment).
+- **Nucleo boards and other components.** The two Nucleo boards use 5 V power bank supply, plugged in through the board. Each board then powers its other components through a breadboard. The car's DC motor is the exception.
+- **Motor.** The rear DC motor has its own supply of 4 × AA batteries, connected through a rocker switch and the L298N.
+- **Voltages.** The MPU6050 runs on 3.3 V and the HC-SR04 on 5 V. The nRF24L01 (alternative link) also runs on 3.3 V.
+- **Ground.** All grounds are connected together.
 
 ### Timer settings
 
