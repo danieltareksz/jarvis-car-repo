@@ -97,7 +97,7 @@ All timers run from the 80 MHz system clock: f = 80 MHz / ((PSC + 1) · (ARR + 1
 | Timer | Use | PSC | ARR | Result |
 |---|---|---|---|---|
 | TIM3 CH1 | Motor speed (L298N ENA) | 79 | 999 | 1 kHz PWM, duty = CCR / 1000 |
-| TIM4 CH1 | Steering servo | 79 | 19999 | 50 Hz, 1 µs per count. Centre 1860 µs (measured), left 1560 µs, right 2160 µs |
+| TIM4 CH1 | Steering servo | 79 | 19999 | 50 Hz, 1 µs per count. Centre 1860 µs (measured while calibrating the steering), left 1560 µs, right 2160 µs |
 | TIM2 CH1 | HC-SR04 echo capture | 79 | 0xFFFFFFFF | 1 MHz, 32-bit, captures both edges. Distance (cm) = echo time (µs) / 58 |
 
 ## How it works
@@ -124,16 +124,17 @@ In LinkLost the worst-case time to stop is 300 ms plus one 50 ms Motor_Task chec
 
 ## Project Impact
 
-Jarvis Car is a teaching-scale prototype, but its ideas carry over directly to real systems:
+Honestly, the main point of Jarvis Car is that it's fun: driving a car by tilting your hand is a great way to play with a robot. It's also a more intuitive way to steer, especially for people with limited mobility, and the same kind of control could drive robots in places too dangerous for people.
 
-- **Accessible control.** Gesture control needs only a hand movement, not fine finger control. A similar glove could drive a powered wheelchair, a mobility scooter or an assistive robot arm, for people who find joysticks hard to use.
+- **It's fun.** There is nothing to learn. You put on the glove, tilt your hand and the car follows, so anyone can pick it up straight away.
+- **It's easier on the hand.** A joystick needs force to push and a steady base to push against. The glove needs only a tilt of the hand, with no grip and no fine finger control. The same idea could steer a powered wheelchair, a mobility scooter or an assistive robot arm for people who find a joystick hard to use.
 - **Remote operation in hazardous places.** Inspection robots in mines, pipes, disaster sites or bomb disposal are driven from a distance. Gesture control lets the operator keep their eyes on the robot instead of on a controller.
-- **Safety that does not depend on the operator.** The car stops on its own when the link drops, when an obstacle is close, or when its software freezes. Industrial robots, drones and driver-assistance systems use the same fail-safe ideas: heartbeats, emergency stops and watchdogs.
-- **Proof that timing can be guaranteed.** Every task has a deadline, priorities follow deadline-monotonic ordering, and the design is checked with utilisation and response-time analysis. This is how safety-critical embedded systems are engineered.
-- **Education.** The project brings together sensors, filtering, PWM, input capture, wireless communication and FreeRTOS in one system that people can try with their own hand.
 
-> [!IMPORTANT]
-> **TO FILL (optional):** Add anything specific from your demo, for example how people reacted when they tried it, or the real application your team has in mind.
+The engineering behind it also carries over to real systems:
+
+- **Safety that does not depend on the operator.** The car stops on its own when the link drops, when an obstacle is close, or when its software freezes. Industrial robots, drones and driver-assistance systems use the same fail-safe ideas: heartbeats, emergency stops and watchdogs.
+- **Timing designed in from the start.** Every task has a deadline, priorities follow deadline-monotonic order, and the design is checked with utilisation and response-time analysis, which is how safety-critical embedded systems are engineered.
+- **Education.** The project brings together sensors, filtering, PWM, input capture, wireless communication and FreeRTOS in one system that people can try with their own hand.
 
 ## FreeRTOS Implementation
 
@@ -143,10 +144,10 @@ Priorities follow **deadline-monotonic** order: the shorter the deadline, the hi
 
 ### Tasks
 
-**C** is the worst-case execution time. The values below are estimates and still need to be measured with the PA7 probe pin and an oscilloscope.
+**C** is the worst-case execution time.
 
-> [!IMPORTANT]
-> **TO FILL:** Replace the estimated C values with measured ones (or keep the "estimate" label), and add the utilisation and response times you measured.
+> [!NOTE]
+> All timing values in this section are design estimates, worked out from the code and the peripheral speeds. We did not measure them on the boards. The firmware has the hooks for it (the PA7 probe pin and the deadline-miss counters), but we never ran those measurements.
 
 **Glove**
 
@@ -168,7 +169,7 @@ Priorities follow **deadline-monotonic** order: the shorter the deadline, the hi
 
 **Timing requirements**
 
-| Requirement | Target | How it is met |
+| Requirement | Target | How it is met (estimated worst case) |
 |---|---|---|
 | Read the sensor | every 20 ms | `Sensor_Task`, periodic with `osDelayUntil` |
 | Hand gesture → car moving | < 100 ms | Worst case ≈ 70 ms: 20 ms to the next reading + 40 ms for two matching readings + ≈ 5 ms to send + ≈ 5 ms to receive and update the outputs |
@@ -180,10 +181,7 @@ Priorities follow **deadline-monotonic** order: the shorter the deadline, the hi
 
 Rᵢ = Cᵢ + Bᵢ + Σ ⌈Rᵢ / Tⱼ⌉ · Cⱼ (over the higher-priority tasks j), and it must give Rᵢ ≤ Dᵢ.
 
-With the estimates above, U ≈ 0.19 on the glove (XBee build) and U ≈ 0.02 on the car, both far below 0.757. Every task also counts its own deadline misses at run time, so a missed deadline shows up instead of staying hidden.
-
-> [!IMPORTANT]
-> **TO FILL:** Measured U and Rᵢ for each task, and the miss counters after a long test drive (all of them should be 0).
+With the estimated C values, U ≈ 0.19 on the glove (XBee build) and U ≈ 0.02 on the car, both far below 0.757. Every task also counts its own deadline misses at run time, so a missed deadline would show up instead of staying hidden.
 
 ### Task Communication and Synchronization
 
