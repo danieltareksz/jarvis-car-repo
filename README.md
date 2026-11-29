@@ -7,8 +7,8 @@
 
 ## Group information
 
-### Section number: **TO FILL**
-### Group number: **TO FILL**
+### Section number: 2
+### Group number: 6
 
 ### Team members
 
@@ -17,9 +17,6 @@
 | Daniel Zakhari | b00104107 | Robot car, motor driver, steering servo, ultrasonic sensor, obstacle stop |
 | Hamad Siddiqi | b00101467 | Wireless link (nRF24L01 / XBee) and the connection-loss stop |
 | Asfa Ahmad | g00101137 | Glove controller, MPU6050, gesture thresholds |
-
-> [!IMPORTANT]
-> **TO FILL:** Check that each name is written in full as it appears in AUS records, and that the IDs and roles are right.
 
 ## Project Description
 
