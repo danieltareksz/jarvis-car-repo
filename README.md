@@ -1,14 +1,14 @@
 # Jarvis Car: Gesture-Controlled Robot
 
-**COE411: Embedded and Cyber-Physical Systems, Fall 2026, American University of Sharjah**
-
-> [!NOTE]
-> Placeholders are marked **TO FILL**. Search this file for `TO FILL` to find all of them.
+**COE411: Embedded and Cyber-Physical Systems** 
+**Fall 2026**  
+**American University of Sharjah**  
+**Submitted to Dr. Mohamed Hassan & Ms. Salsabeel Shapsough** 
 
 ## Group information
-
-### Section number: 2
-### Group number: 6
+| Section number | Group number |
+|---|---|
+| 2 | 6 |
 
 ### Team members
 
@@ -46,17 +46,17 @@ Jarvis Car is a small robot car that you drive by tilting your hand. There is no
 
 ## System Diagram
 
-> [!IMPORTANT]
-> **TO FILL:** Add the CirkitDesigner (or Wokwi) wiring diagrams for the glove and the car. Save them in `docs/images/` and uncomment the two lines below.
->
-> Some older diagrams and hardware guides still show SPI2 on PC2/PC3 and the MPU6050 on PB6/PB7. The wiring tables below are the current pins, so check the diagrams against them.
-
-<!-- ![Glove wiring diagram](docs/images/glove-diagram.png) -->
-<!-- ![Car wiring diagram](docs/images/car-diagram.png) -->
-
 **Block diagram**
 
 ![Block diagram: the glove and the car, linked only by the radio](docs/images/block-diagram.png)
+
+**Glove wiring (CirkitDesigner)**
+
+![Glove wiring diagram: NUCLEO-L476RG with the MPU6050, the LilyPad XBee, the link LED and the power bank](docs/images/glove-diagram.png)
+
+**Car wiring (CirkitDesigner)**
+
+![Car wiring diagram: NUCLEO-L476RG with the XBee Explorer, L298N, DC motor, steering servo, HC-SR04, 4 × AA pack and the power bank](docs/images/car-diagram.png)
 
 ### Wiring
 
@@ -79,9 +79,10 @@ Jarvis Car is a small robot car that you drive by tilting your hand. There is no
 | HC-SR04 | TRIG / ECHO | PA1 / PA0 (TIM2 CH1, through a 10 kΩ / 10 kΩ divider) |
 | XBee (receive only) | DOUT | PA10 (USART1 RX) |
 | nRF24L01 (alternative link) | SCK / MISO / MOSI, CSN / CE / IRQ | PB13 / PB14 / PB15 (SPI2), PB12 / PA8 / PB10 |
-| Link LED / obstacle LED | — | PC8 / PC6 |
 | Scope timing probe | — | PA7 |
 | Debug UART | TX / RX | PA2 / PA3 (USART2, 115200 8N1) |
+
+The car has no LEDs. The firmware still drives the link LED pin (PC8) and the obstacle LED pin (PC6), but nothing is connected to them on the final car.
 
 **Power**
 
@@ -112,13 +113,13 @@ If both axes pass 25°, the larger tilt wins. If the glove gets no sensor readin
 
 ![Car state diagram: Stopped, Driving, Reversing, ObstacleHold and LinkLost](docs/images/state-diagram.png)
 
-| State | Motor | Servo | Car LEDs |
-|---|---|---|---|
-| Stopped | off | centre | link LED on |
-| Driving | forward (FORWARD, LEFT, RIGHT) | centre, left or right | link LED on |
-| Reversing | backward | centre | link LED on; obstacle LED on if something is close |
-| ObstacleHold | off | centre | obstacle LED on |
-| LinkLost | off | centre | link LED off |
+| State | Motor | Servo |
+|---|---|---|
+| Stopped | off | centre |
+| Driving | forward (FORWARD, LEFT, RIGHT) | centre, left or right |
+| Reversing | backward | centre |
+| ObstacleHold | off | centre |
+| LinkLost | off | centre |
 
 In LinkLost the worst-case time to stop is 300 ms plus one 50 ms Motor_Task check, so 350 ms. If any car task hangs, the watchdog resets the board within about 500 ms and the car starts again in Stopped.
 
@@ -165,7 +166,7 @@ Priorities follow **deadline-monotonic** order: the shorter the deadline, the hi
 | `Receive_Task` | `osPriorityHigh` | Wakes on the radio interrupt, decodes the received frames, checks each packet and puts valid commands in `rxCmdQueue`. It wakes at least every 100 ms to check in with the watchdog. | Sporadic, at least 40 ms apart | 5 ms | ≈ 0.3 ms |
 | `Motor_Task` | `osPriorityAboveNormal` | The only task that drives the motor and the servo. It applies the latest command, blocks forward moves while there is an obstacle, stops after 300 ms without a command, and refreshes the watchdog only when every other task has checked in. | Sporadic, plus a check every 50 ms | 50 ms | ≈ 0.2 ms |
 | `Distance_Task` | `osPriorityNormal` | Triggers the HC-SR04, waits for the echo semaphore (at most 40 ms), converts the echo to cm, and sets the obstacle flag below 40 cm or clears it above 50 cm. | Periodic, 60 ms (`osDelayUntil`) | 60 ms | ≈ 0.1 ms (plus up to 40 ms blocked, waiting for the echo) |
-| `LED_Task` | `osPriorityLow` | Turns on the link LED while commands arrive, and the obstacle LED while something is too close. In debug builds it also prints the deadline-miss counters. | Periodic, 100 ms | 100 ms | ≈ 0.05 ms |
+| `LED_Task` | `osPriorityLow` | Drives the link LED pin (PC8) while commands arrive and the obstacle LED pin (PC6) while something is too close; no LEDs are fitted on the final car. In debug builds it also prints the deadline-miss counters. | Periodic, 100 ms | 100 ms | ≈ 0.05 ms |
 
 **Timing requirements**
 
@@ -233,11 +234,7 @@ Not required: this is a physical project, so see [System Photo](#system-photo).
 ## Video
 
 > [!IMPORTANT]
-> **TO FILL:** Add the video link (YouTube or uploaded file) with a short description. The video should show each feature:
-> - the 3 s start-up calibration;
-> - driving forward, backward, left and right, and stopping with a level hand;
-> - the obstacle stop, with reversing still allowed;
-> - the connection-loss stop when the glove is switched off.
+> **TO FILL:** add the video link
 
 <!-- [![Jarvis Car demo](https://img.youtube.com/vi/VIDEO_ID/0.jpg)](https://www.youtube.com/watch?v=VIDEO_ID) -->
 
