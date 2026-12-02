@@ -8,7 +8,7 @@
 ## Group information
 | Section number | Group number |
 |---|---|
-| 2 | 6 |
+| 2 | 7 |
 
 ### Team members
 
