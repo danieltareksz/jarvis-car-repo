@@ -233,7 +233,7 @@ Not required: this is a physical project, so see [System Photo](#system-photo).
 
 ## Video
 
-[Jarvis Car demo](https://www.youtube.com/watch?v=ORUiGCod30c)]
+[Jarvis Car demo](https://www.youtube.com/watch?v=ORUiGCod30c)
 
 ---
 
